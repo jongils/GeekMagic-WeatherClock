@@ -153,12 +153,12 @@
     <h2>📺 현재 화면 미리보기</h2>
     <div class="preview-box">
       <div class="preview-tabs">
-        <button type="button" class="preview-tab active" data-kind="weather" onclick="showPreview('weather')">날씨 화면</button>
         <button type="button" class="preview-tab" data-kind="cpu" onclick="showPreview('cpu')">CPU 화면</button>
+        <button type="button" class="preview-tab active" data-kind="hailo" onclick="showPreview('hailo')">AI 칩 화면</button>
       </div>
-      <img id="preview-img" src="/preview?type=weather&t={{ range(9999) | random }}"
+      <img id="preview-img" src="/preview?type=hailo&t={{ range(9999) | random }}"
            onerror="this.style.display='none'; document.getElementById('no-prev').style.display='block'">
-      <div id="preview-kind" class="preview-kind">현재 코드로 생성한 최신 날씨 화면</div>
+      <div id="preview-kind" class="preview-kind">현재 코드로 생성한 최신 AI 칩 화면</div>
       <div id="no-prev" class="no-preview" style="display:none">미리보기를 생성하지 못했습니다</div>
     </div>
     <div class="btn-row" style="margin-top:12px">
@@ -334,6 +334,35 @@
           예) 테마 50초 + CPU 10초 → 50초 동안 날씨/시계, 10초 동안 CPU 정보
         </p>
       </div>
+    </div>
+
+    <!-- AI 칩 모니터 -->
+    <div class="card">
+      <h2>🧠 AI 칩 모니터 (Hailo)</h2>
+      <div class="toggle-row">
+        <span>AI 칩 화면과 Pi 5 CPU 화면 교대 표시</span>
+        <label class="toggle">
+          <input type="checkbox" name="hailo_enabled"
+            {{ 'checked' if config.hailo and config.hailo.enabled }}>
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="time-range" style="margin-top:12px">
+        {% for name, key, default, label in [
+             ('hailo_show_sec', 'show_sec', 30, 'AI 칩 화면 (초)'),
+             ('hailo_cpu_sec', 'cpu_sec', 30, 'Pi 5 CPU 화면 (초)')] %}
+        <div class="field">
+          <label>{{ label }}</label>
+          <select name="{{ name }}">
+            {% for s in [10, 20, 30, 50, 60, 120] %}
+            <option value="{{ s }}"
+              {{ 'selected' if (config.get('hailo') or {}).get(key, default) == s }}>{{ s }}초</option>
+            {% endfor %}
+          </select>
+        </div>
+        {% endfor %}
+      </div>
+      <p class="ip-hint">슬라이드쇼·콘솔·카메라가 켜져 있으면 그 화면이 우선하며, CPU 모니터보다는 AI 칩 모니터가 우선합니다.</p>
     </div>
 
     <!-- 슬라이드쇼 -->
@@ -641,7 +670,7 @@
     setTimeout(() => { btn.disabled = false; btn.textContent = "▶ 지금 업데이트"; }, 3000);
   }
 
-  let previewKind = "weather";
+  let previewKind = "hailo";
 
   function showPreview(kind) {
     previewKind = kind;
@@ -649,7 +678,7 @@
       btn.classList.toggle("active", btn.dataset.kind === kind);
     });
     document.getElementById("preview-kind").textContent =
-      `현재 코드로 생성한 최신 ${kind === "cpu" ? "CPU" : "날씨"} 화면`;
+      `현재 코드로 생성한 최신 ${kind === "cpu" ? "CPU" : "AI 칩"} 화면`;
     refreshPreview();
   }
 

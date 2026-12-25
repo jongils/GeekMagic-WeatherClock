@@ -72,8 +72,8 @@ def generate_cpu_image() -> Image.Image:
 
     draw.rounded_rectangle((14, 171, 111, 222), radius=10, fill=(*PANEL, 255), outline=(*CYAN, 150))
     draw.rounded_rectangle((129, 171, 226, 222), radius=10, fill=(*PANEL, 255), outline=(*VIOLET, 150))
-    draw.text((25, 178), "MEM", font=_font(14), fill=(*WHITE, 255))
-    draw.text((101, 199), f"{mem:.0f}%", font=_font(27), fill=(*CYAN, 255), anchor="rm")
-    draw.text((140, 178), "DISK", font=_font(14), fill=(*WHITE, 255))
-    draw.text((216, 199), f"{disk:.0f}%", font=_font(27), fill=(*VIOLET, 255), anchor="rm")
+    draw.text((25, 176), "MEM", font=_font(14), fill=(*WHITE, 255))
+    draw.text((101, 206), f"{mem:.0f}%", font=_font(27), fill=(*CYAN, 255), anchor="rm")
+    draw.text((140, 176), "DISK", font=_font(14), fill=(*WHITE, 255))
+    draw.text((216, 206), f"{disk:.0f}%", font=_font(27), fill=(*VIOLET, 255), anchor="rm")
     return img.convert("RGB")

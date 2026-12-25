@@ -49,10 +49,21 @@ DEFAULT_CONFIG = {
         "show_sec":     10,
         "interval_sec": 60,
     },
+    "hailo": {
+        "enabled":     False,
+        "show_sec":    30,
+        "cpu_sec":     30,
+    },
 }
 
 
 def load_config() -> dict:
+    """config.json을 읽고 features.json의 on/off를 덮어쓴다."""
+    from src.features import apply_file, FILENAME
+    return apply_file(_load_config_file(), os.path.join(BASE_DIR, FILENAME))
+
+
+def _load_config_file() -> dict:
     if os.path.exists(CONFIG_FILE):
         try:
             with open(CONFIG_FILE) as f:
@@ -78,7 +89,8 @@ def main():
     logger.info(f"  {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     logger.info("=" * 50)
 
-    config = load_config()
+    from src.features import effective
+    config = effective(load_config())
     logger.info(f"설정 로드: 장치={config['device_ip']}, 도시={config['city']}")
 
     # ── 모듈 임포트 ───────────────────────────────────────────

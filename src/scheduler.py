@@ -35,6 +35,7 @@ class WeatherClockScheduler:
         self._showing_console     = False             # 콘솔 표시 중 플래그
         self._camera_thread       = None
         self._showing_camera      = False             # 카메라 슬라이드쇼 표시 중 플래그
+        self._hailo_thread        = None
 
     # ── 야간 모드 ─────────────────────────────────────────────
     def _is_night_mode(self) -> bool:
@@ -65,11 +66,17 @@ class WeatherClockScheduler:
         """날씨+시계 이미지 생성 → 장치 Push.
         슬라이드쇼·내장 테마 모드·CPU 표시 중에는 skip.
         """
+        if not self.config.get("weather", {}).get("enabled", True):
+            logger.debug("날씨 화면 비활성화 — Push 건너뜀")
+            return
         if self.config.get("camera", {}).get("enabled", False):
             logger.debug("카메라 슬라이드쇼 모드 — 날씨 Push 건너뜀")
             return
         if self.config.get("slideshow", {}).get("enabled", False):
             logger.debug("슬라이드쇼 모드 — 날씨 Push 건너뜀")
+            return
+        if self.config.get("hailo", {}).get("enabled", False):
+            logger.debug("AI 칩 모니터 모드 — 화면 Push는 해당 스레드가 담당")
             return
         if (self.config.get("cpu_monitor", {}).get("enabled", False)
                 and self._restore_theme() != 0):
@@ -139,8 +146,9 @@ class WeatherClockScheduler:
                     self._update_display()
                 return
 
-            # 슬라이드쇼가 활성화되어 있으면 CPU 모니터 양보
-            if self.config.get("slideshow", {}).get("enabled", False):
+            # 슬라이드쇼·AI 칩 모니터가 활성화되어 있으면 CPU 모니터 양보
+            if (self.config.get("slideshow", {}).get("enabled", False)
+                    or self.config.get("hailo", {}).get("enabled", False)):
                 time.sleep(5)
                 continue
 
@@ -513,6 +521,62 @@ class WeatherClockScheduler:
 
                 self._showing_camera = False
 
+    # ── AI 칩(Hailo) 모니터 스레드 ───────────────────────────
+    def _hailo_enabled(self) -> bool:
+        return bool(self.config.get("hailo", {}).get("enabled", False))
+
+    def _wait_hailo(self, seconds: int):
+        for _ in range(seconds):
+            if not self._running or not self._hailo_enabled():
+                return
+            time.sleep(1)
+
+    def _push_hailo_frame(self, kind: str):
+        """kind: 'hailo'(AI 칩) 또는 'cpu'(Pi 5) 화면을 만들어 Push"""
+        from src.cpu_image import generate_cpu_image
+        from src.hailo_image import generate_hailo_image
+        from src.image_generator import save_image
+
+        generate = generate_hailo_image if kind == "hailo" else generate_cpu_image
+        try:
+            with self._push_lock:
+                if save_image(generate(), self.image_path):
+                    self.push_client.push_image(self.image_path)
+        except Exception as e:
+            logger.error(f"AI 칩 모니터 Push 실패 ({kind}): {e}")
+
+    def _hailo_loop(self):
+        """AI 칩 화면(show_sec) → Pi 5 CPU 화면(cpu_sec) 반복"""
+        logger.info("AI 칩 모니터 스레드 시작")
+        while self._running:
+            if not self._hailo_enabled():
+                logger.info("AI 칩 모니터 비활성화 감지 — 스레드 종료")
+                self._update_display()
+                return
+
+            # 카메라·슬라이드쇼·콘솔, 야간 모드, 장치 오프라인이면 양보
+            if (any(self.config.get(k, {}).get("enabled", False)
+                    for k in ("camera", "slideshow", "console"))
+                    or self._is_night_mode()
+                    or not self.push_client.is_online()):
+                self._wait_hailo(5)
+                continue
+
+            cfg = self.config.get("hailo", {})
+            self._push_hailo_frame("hailo")
+            self._wait_hailo(max(int(cfg.get("show_sec", 30)), 5))
+
+            if self._running and self._hailo_enabled():
+                self._push_hailo_frame("cpu")
+                self._wait_hailo(max(int(cfg.get("cpu_sec", 30)), 5))
+
+    def start_hailo_thread(self):
+        if self._hailo_thread is None or not self._hailo_thread.is_alive():
+            self._hailo_thread = threading.Thread(
+                target=self._hailo_loop, daemon=True, name="hailo"
+            )
+            self._hailo_thread.start()
+
     # ── 스케줄 등록 ───────────────────────────────────────────
     def setup_schedule(self):
         clock_interval   = self.config.get("refresh_interval_sec", 60)
@@ -554,6 +618,10 @@ class WeatherClockScheduler:
         self._thread = threading.Thread(target=_loop, daemon=True, name="scheduler")
         self._thread.start()
         logger.info("스케줄러 백그라운드 시작")
+
+        # AI 칩 모니터 스레드
+        if self._hailo_enabled():
+            self.start_hailo_thread()
 
         # CPU 모니터 스레드
         if self.config.get("cpu_monitor", {}).get("enabled", False):

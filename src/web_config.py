@@ -10,6 +10,8 @@ import datetime
 import secrets
 from io import BytesIO
 
+from src import features
+
 logger = logging.getLogger(__name__)
 
 CONFIG_FILE = os.path.join(os.path.dirname(os.path.dirname(__file__)), "config.json")
@@ -62,17 +64,23 @@ def init_app(scheduler, push_client):
     _push_client = push_client
 
 
+def _features_path() -> str:
+    return os.path.join(os.path.dirname(CONFIG_FILE), features.FILENAME)
+
+
 def load_config() -> dict:
     try:
         with open(CONFIG_FILE) as f:
-            return json.load(f)
+            config = json.load(f)
     except Exception:
-        return get_default_config()
+        config = get_default_config()
+    return features.apply_file(config, _features_path())
 
 
 def save_config(data: dict):
     with open(CONFIG_FILE, "w") as f:
         json.dump(data, f, indent=2, ensure_ascii=False)
+    features.save_file(data, _features_path())
 
 
 def get_default_config() -> dict:
@@ -100,6 +108,11 @@ def get_default_config() -> dict:
             "show_sec":      10,
             "rest_sec":      50,
             "restore_theme": 0,
+        },
+        "hailo": {
+            "enabled":     False,
+            "show_sec":    30,
+            "cpu_sec":     30,
         },
         "slideshow": {
             "enabled":       False,
@@ -163,6 +176,12 @@ def save_config_route():
         config["cpu_monitor"]["rest_sec"]      = int(data.get("cpu_monitor_rest_sec",  50))
         config["cpu_monitor"]["restore_theme"] = int(data.get("cpu_monitor_restore_theme", 0))
 
+        if "hailo" not in config:
+            config["hailo"] = {}
+        config["hailo"]["enabled"]     = data.get("hailo_enabled") == "on"
+        config["hailo"]["show_sec"]    = int(data.get("hailo_show_sec", 30))
+        config["hailo"]["cpu_sec"]     = int(data.get("hailo_cpu_sec",  30))
+
         if "slideshow" not in config:
             config["slideshow"] = {}
         config["slideshow"]["enabled"]       = data.get("slideshow_enabled") == "on"
@@ -197,12 +216,16 @@ def save_config_route():
 
         # 스케줄러 config 실시간 갱신 (재시작 없이 반영)
         if _scheduler:
-            _scheduler.config.update(config)
+            active = features.effective(config)
+            _scheduler.config.update(active)
 
             import threading
 
+            if active["hailo"]["enabled"]:
+                _scheduler.start_hailo_thread()
+
             # CPU 모니터 스레드 동적 시작 (설정 저장 시 활성화된 경우)
-            if (config.get("cpu_monitor", {}).get("enabled", False)
+            if (active.get("cpu_monitor", {}).get("enabled", False)
                     and (_scheduler._cpu_thread is None
                          or not _scheduler._cpu_thread.is_alive())):
                 _scheduler._cpu_thread = threading.Thread(
@@ -214,7 +237,7 @@ def save_config_route():
                 logger.info("CPU 모니터 스레드 동적 시작")
 
             # 슬라이드쇼 스레드 동적 시작 (설정 저장 시 활성화된 경우)
-            if (config.get("slideshow", {}).get("enabled", False)
+            if (active.get("slideshow", {}).get("enabled", False)
                     and (_scheduler._slideshow_thread is None
                          or not _scheduler._slideshow_thread.is_alive())):
                 _scheduler._slideshow_thread = threading.Thread(
@@ -226,7 +249,7 @@ def save_config_route():
                 logger.info("슬라이드쇼 스레드 동적 시작")
 
             # 콘솔 스레드 동적 시작 (설정 저장 시 활성화된 경우)
-            if (config.get("console", {}).get("enabled", False)
+            if (active.get("console", {}).get("enabled", False)
                     and (_scheduler._console_thread is None
                          or not _scheduler._console_thread.is_alive())):
                 _scheduler._console_thread = threading.Thread(
@@ -238,7 +261,7 @@ def save_config_route():
                 logger.info("콘솔 스레드 동적 시작")
 
             # 카메라 슬라이드쇼 스레드 동적 시작 (설정 저장 시 활성화된 경우)
-            if (config.get("camera", {}).get("enabled", False)
+            if (active.get("camera", {}).get("enabled", False)
                     and (_scheduler._camera_thread is None
                          or not _scheduler._camera_thread.is_alive())):
                 _scheduler._camera_thread = threading.Thread(
@@ -274,6 +297,9 @@ def push_now():
     """즉시 화면 업데이트 트리거"""
     if _scheduler:
         try:
+            if _scheduler._hailo_enabled():
+                _scheduler._push_hailo_frame("hailo")
+                return jsonify({"result": "ok", "message": "화면 업데이트 완료"})
             _scheduler._update_weather()
             _scheduler._update_display()
             return jsonify({"result": "ok", "message": "화면 업데이트 완료"})
@@ -303,11 +329,14 @@ def slideshow_info():
 @app.route("/preview")
 def preview():
     """현재 코드로 날씨/CPU 화면을 즉시 렌더링해 미리보기한다."""
-    kind = request.args.get("type", "weather")
+    kind = request.args.get("type", "hailo")
     try:
         if kind == "cpu":
             from src.cpu_image import generate_cpu_image
             image = generate_cpu_image()
+        elif kind == "hailo":
+            from src.hailo_image import generate_hailo_image
+            image = generate_hailo_image()
         else:
             from src.image_generator import generate_weather_clock
             config = load_config()
