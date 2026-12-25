@@ -12,6 +12,7 @@ from src.console_image import run_command
 from src.scheduler import WeatherClockScheduler
 from src import web_config
 from src import hailo_status
+from src import features
 from src.hailo_image import generate_hailo_image
 from camera_server import camera_server
 
@@ -174,6 +175,41 @@ class HailoStatusTests(unittest.TestCase):
 
         self.assertEqual(frames, ["hailo", "cpu"])
         self.assertEqual(waits, [30, 30])
+
+
+class FeatureSwitchTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.path = os.path.join(self.dir.name, features.FILENAME)
+
+    def _write(self, data):
+        with open(self.path, "w") as f:
+            json.dump(data, f)
+
+    def test_file_overrides_config(self):
+        self._write({"ai_monitor": {"hailo": False}, "original": {"console": True}})
+        config = features.apply_file({"hailo": {"enabled": True, "show_sec": 30}}, self.path)
+        self.assertEqual(config["hailo"], {"enabled": False, "show_sec": 30})
+        self.assertTrue(config["console"]["enabled"])
+
+    def test_missing_file_keeps_config(self):
+        config = features.apply_file({"hailo": {"enabled": True}}, self.path)
+        self.assertTrue(config["hailo"]["enabled"])
+        features.save_file(config, self.path)
+        self.assertFalse(os.path.exists(self.path))
+
+    def test_web_change_is_saved_to_file(self):
+        self._write({"ai_monitor": {"hailo": True}})
+        features.save_file({"hailo": {"enabled": False}}, self.path)
+        self.assertFalse(features.apply_file({}, self.path)["hailo"]["enabled"])
+
+    def test_only_highest_priority_mode_runs(self):
+        config = {"hailo": {"enabled": True}, "slideshow": {"enabled": True}}
+        active = features.effective(config)
+        self.assertTrue(active["slideshow"]["enabled"])
+        self.assertFalse(active["hailo"]["enabled"])
+        self.assertTrue(config["hailo"]["enabled"])
 
 
 if __name__ == "__main__":

@@ -1,0 +1,12 @@
+{
+  "ai_monitor": {
+    "hailo": true
+  },
+  "original": {
+    "weather": true,
+    "cpu_monitor": false,
+    "slideshow": false,
+    "console": false,
+    "camera": false
+  }
+}

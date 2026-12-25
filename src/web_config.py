@@ -10,6 +10,8 @@ import datetime
 import secrets
 from io import BytesIO
 
+from src import features
+
 logger = logging.getLogger(__name__)
 
 CONFIG_FILE = os.path.join(os.path.dirname(os.path.dirname(__file__)), "config.json")
@@ -62,17 +64,23 @@ def init_app(scheduler, push_client):
     _push_client = push_client
 
 
+def _features_path() -> str:
+    return os.path.join(os.path.dirname(CONFIG_FILE), features.FILENAME)
+
+
 def load_config() -> dict:
     try:
         with open(CONFIG_FILE) as f:
-            return json.load(f)
+            config = json.load(f)
     except Exception:
-        return get_default_config()
+        config = get_default_config()
+    return features.apply_file(config, _features_path())
 
 
 def save_config(data: dict):
     with open(CONFIG_FILE, "w") as f:
         json.dump(data, f, indent=2, ensure_ascii=False)
+    features.save_file(data, _features_path())
 
 
 def get_default_config() -> dict:
@@ -208,15 +216,16 @@ def save_config_route():
 
         # 스케줄러 config 실시간 갱신 (재시작 없이 반영)
         if _scheduler:
-            _scheduler.config.update(config)
+            active = features.effective(config)
+            _scheduler.config.update(active)
 
             import threading
 
-            if config["hailo"]["enabled"]:
+            if active["hailo"]["enabled"]:
                 _scheduler.start_hailo_thread()
 
             # CPU 모니터 스레드 동적 시작 (설정 저장 시 활성화된 경우)
-            if (config.get("cpu_monitor", {}).get("enabled", False)
+            if (active.get("cpu_monitor", {}).get("enabled", False)
                     and (_scheduler._cpu_thread is None
                          or not _scheduler._cpu_thread.is_alive())):
                 _scheduler._cpu_thread = threading.Thread(
@@ -228,7 +237,7 @@ def save_config_route():
                 logger.info("CPU 모니터 스레드 동적 시작")
 
             # 슬라이드쇼 스레드 동적 시작 (설정 저장 시 활성화된 경우)
-            if (config.get("slideshow", {}).get("enabled", False)
+            if (active.get("slideshow", {}).get("enabled", False)
                     and (_scheduler._slideshow_thread is None
                          or not _scheduler._slideshow_thread.is_alive())):
                 _scheduler._slideshow_thread = threading.Thread(
@@ -240,7 +249,7 @@ def save_config_route():
                 logger.info("슬라이드쇼 스레드 동적 시작")
 
             # 콘솔 스레드 동적 시작 (설정 저장 시 활성화된 경우)
-            if (config.get("console", {}).get("enabled", False)
+            if (active.get("console", {}).get("enabled", False)
                     and (_scheduler._console_thread is None
                          or not _scheduler._console_thread.is_alive())):
                 _scheduler._console_thread = threading.Thread(
@@ -252,7 +261,7 @@ def save_config_route():
                 logger.info("콘솔 스레드 동적 시작")
 
             # 카메라 슬라이드쇼 스레드 동적 시작 (설정 저장 시 활성화된 경우)
-            if (config.get("camera", {}).get("enabled", False)
+            if (active.get("camera", {}).get("enabled", False)
                     and (_scheduler._camera_thread is None
                          or not _scheduler._camera_thread.is_alive())):
                 _scheduler._camera_thread = threading.Thread(

@@ -5,140 +5,155 @@
 
 ---
 
-## 🧠 AI 칩(Hailo) 모니터
-
-Raspberry Pi 5에 장착된 Hailo 칩 상태와 Pi 5 CPU 상태를 번갈아 표시합니다 (기본: 각 30초). 이 모드에서는 날씨 화면을 표시하지 않습니다.
-CPU 화면은 사용률·온도·메모리·디스크를, AI 칩 화면은 칩 온도, 추론 서버 상태(IDLE/BUSY/OFF), 로드된 모델, PCIe 링크, 펌웨어 버전입니다.
-
-- `config.json`의 `hailo.enabled` 또는 웹 UI의 "AI 칩 모니터"에서 켭니다.
-- `hailo_platform`은 시스템 패키지이므로 venv를 `python3 -m venv --system-site-packages venv`로 만들어야 합니다.
-- BUSY는 `hailo-ollama`가 `/api/ps`에 제시간에 응답하지 않을 때의 추정값입니다.
-- NPU 사용률은 HailoRT 5.1.1 + Hailo-10H + `hailo-ollama` 환경에서 값이 나오지 않아 표시하지 않습니다.
-
 ## 한국어
 
-### 개요
+### 이 프로그램은 무엇인가요?
 
-Raspberry Pi 5에서 날씨 정보와 시계를 담은 240×240 이미지를 생성하여 GeekMagic SmallTV Ultra 장치에 실시간으로 푸시하는 앱입니다. 별도의 펌웨어 수정 없이 장치 내장 HTTP API만을 사용합니다.
+Raspberry Pi가 240×240 화면 이미지를 만들어 같은 공유기에 연결된 GeekMagic SmallTV Ultra로 보내는 프로그램입니다. 장치의 펌웨어는 고치지 않고, 장치에 원래 있는 HTTP 기능만 사용합니다.
 
 ### 화면 미리보기
 
-큼직한 글씨 위주로 단순화한 현재 디자인입니다. 실제 기기에 표시되는 화면과 동일하게 `/preview` 엔드포인트로 실시간 렌더링한 스크린샷입니다.
+| AI 칩 모니터 | Pi CPU 모니터 | 날씨 + 시계 |
+|:---:|:---:|:---:|
+| ![AI 칩 화면](docs/screenshots/hailo-monitor.jpg) | ![CPU 모니터 화면](docs/screenshots/cpu-monitor.jpg) | ![날씨+시계 화면](docs/screenshots/weather-clock.jpg) |
 
-| 날씨 + 시계 | CPU 모니터 |
-|:---:|:---:|
-| ![날씨+시계 화면](docs/screenshots/weather-clock.jpg) | ![CPU 모니터 화면](docs/screenshots/cpu-monitor.jpg) |
-
-### 화면 모드
-
-| 모드 | 설명 |
-|------|------|
-| 날씨+시계 (커스텀) | Pillow로 생성한 날씨·시계 이미지를 장치에 Push |
-| GeekMagic 내장 테마 | 장치 자체 날씨/시계 화면 (theme 1~7 선택 가능) |
-| CPU 모니터 | CPU 사용률, 메모리, 디스크, CPU 온도, 업타임 표시 |
-| 슬라이드쇼 | 로컬 폴더의 사진을 순서대로 반복 표시 |
-| 카메라 촬영 슬라이드쇼 | USB 카메라 서버(Pi 125 등)에서 촬영한 사진을 순환 표시 |
-| 콘솔 출력 | 셸 명령어 실행 결과를 실시간으로 표시 |
-
-### 표시 우선순위
-
-```
-카메라 슬라이드쇼 > 로컬 폴더 슬라이드쇼 > CPU 모니터 ≈ 콘솔 출력 > 날씨+시계
-```
-
-### 요구사항
+### 준비물
 
 - Raspberry Pi (Python 3.10 이상)
-- GeekMagic SmallTV Ultra (펌웨어 Ultra-V9.0.x)
-- 같은 로컬 네트워크 환경
-- OpenWeatherMap API Key (무료 플랜, 없으면 더미 데이터로 동작)
+- GeekMagic SmallTV Ultra (펌웨어 Ultra-V9.0.x), Pi와 같은 네트워크
+- 날씨 화면을 쓸 경우: OpenWeatherMap API Key (무료)
+- AI 칩 화면을 쓸 경우: Hailo AI 칩과 HailoRT 시스템 패키지(`python3-h10-hailort`). Hailo-10H에서 확인했습니다.
 
-### 설치
+### 처음 설치하기
+
+**1. 내려받고 패키지 설치**
 
 ```bash
-# 1. 저장소 클론
 git clone https://github.com/jongils/GeekMagic-WeatherClock.git
 cd GeekMagic-WeatherClock
-
-# 2. 가상환경 생성 및 패키지 설치
-python3 -m venv venv
+python3 -m venv --system-site-packages venv
 venv/bin/pip install -r requirements.txt
-
-# 3. 설정 파일 생성 (필수 — 아래 항목 참고)
-cp config.example.json config.json
-nano config.json
-
-# 4. (선택) systemd 서비스 등록 — 부팅 시 자동 시작
-bash install.sh
 ```
 
-> **⚠️ 클론 후 반드시 `config.json`을 수정하세요.**  
-> 저장소의 기본값은 플레이스홀더이며, 그대로 실행하면 장치에 연결되지 않습니다.
+`--system-site-packages`가 있어야 시스템에 설치된 Hailo 라이브러리를 사용할 수 있습니다.
 
-| 항목 | 기본값 | 수정 내용 |
-|------|--------|-----------|
-| `device_ip` | `192.168.x.x` | GeekMagic 장치의 실제 IP 주소로 변경 |
-| `city` | `Seoul` | 날씨를 조회할 도시명으로 변경 (OpenWeatherMap 기준) |
-| `api_key` | `""` | OpenWeatherMap API Key 입력 (없으면 더미 데이터로 동작) |
-| `slideshow.folder` | `/home/pi/Pictures` | 슬라이드쇼로 표시할 사진 폴더 경로로 변경 |
+**2. 설정 파일 두 개 만들기**
 
-장치 IP는 공유기 관리 페이지 또는 `arp -a` 명령으로 확인할 수 있습니다.
+```bash
+cp config.example.json config.json       # 세부 설정 (장치 IP, 비밀번호 등)
+cp features.example.json features.json   # 어떤 화면을 켤지
+```
 
-### 설정 (`config.json`)
+**3. 웹 로그인 비밀번호 만들기**
+
+```bash
+venv/bin/python3 hash_password.py
+```
+
+비밀번호를 입력하면 `scrypt:...`로 시작하는 긴 문자열이 나옵니다. 이 문자열을 복사해 둡니다.
+
+**4. `config.json` 고치기** (`nano config.json`)
+
+| 항목 | 넣을 값 |
+|------|--------|
+| `device_ip` | GeekMagic의 IP (공유기 관리 화면에서 확인) |
+| `web_auth.password_hash` | 3번에서 복사한 문자열 |
+| `web_port` | 8080을 다른 프로그램이 쓰면 8081 등으로 변경 |
+| `api_key` | 날씨 화면을 쓸 때만 입력 (없으면 샘플 날씨가 표시됨) |
+
+**5. 실행하기**
+
+```bash
+venv/bin/python3 main.py      # 시험 실행 (종료: Ctrl+C)
+bash install.sh               # 부팅할 때 자동 실행되게 등록
+```
+
+`install.sh`는 마지막에 8080 포트 주소를 안내합니다. `web_port`를 바꿨다면 바꾼 번호로 접속하세요.
+
+### 화면 선택하기 (`features.json`)
+
+어떤 화면을 켤지는 이 파일 하나에서 정합니다. `ai_monitor`는 AI 칩 모니터, `original`은 원래부터 있던 기능입니다. `true`는 켜기, `false`는 끄기입니다.
 
 ```json
 {
-  "device_ip": "192.168.x.x",
-  "city": "Seoul",
-  "api_key": "YOUR_OPENWEATHERMAP_API_KEY",
-  "temp_unit": "metric",
-  "time_format": "24h",
-  "refresh_interval_sec": 60,
-  "weather_interval_min": 10,
-  "push_timeout_sec": 8,
-  "push_retries": 3,
-  "web_port": 8080,
-  "web_auth": {
-    "username": "jongils",
-    "password_hash": "scrypt:32768:8:1$..."
+  "ai_monitor": {
+    "hailo": true
   },
-  "night_mode": {
-    "enabled": false,
-    "start": "23:00",
-    "end": "07:00"
-  },
-  "cpu_monitor": {
-    "enabled": false,
-    "show_sec": 10,
-    "rest_sec": 50,
-    "restore_theme": 1
-  },
-  "slideshow": {
-    "enabled": false,
-    "folder": "/home/pi/Pictures",
-    "show_sec": 10,
-    "rest_sec": 0,
-    "shuffle": false,
-    "restore_theme": 1
-  },
-  "console": {
-    "enabled": false,
-    "command": "vcgencmd measure_temp && free -h && df -h /",
-    "label": "",
-    "refresh_sec": 5,
-    "show_sec": 30,
-    "rest_sec": 0,
-    "restore_theme": 1
-  },
-  "camera": {
-    "enabled": false,
-    "server_url": "http://192.168.x.x:5050",
-    "api_token": "",
-    "show_sec": 10,
-    "restore_theme": 1
+  "original": {
+    "weather": true,
+    "cpu_monitor": false,
+    "slideshow": false,
+    "console": false,
+    "camera": false
   }
 }
 ```
+
+파일을 고친 뒤에는 서비스를 다시 시작해야 적용됩니다.
+
+```bash
+sudo systemctl restart weather-clock
+```
+
+| 이름 | 화면 |
+|------|------|
+| `hailo` | AI 칩 상태와 Pi CPU 상태를 번갈아 표시 |
+| `weather` | 날씨 + 시계 (다른 화면이 없을 때 나오는 기본 화면) |
+| `cpu_monitor` | 날씨(또는 장치 내장 테마)와 Pi CPU 상태를 번갈아 표시 |
+| `slideshow` | 폴더 속 사진을 차례로 표시 |
+| `console` | 온도·메모리·디스크 명령 결과를 글자로 표시 |
+| `camera` | 별도 카메라 서버에서 찍은 사진을 차례로 표시 |
+
+**자주 쓰는 조합** (나머지는 `false`)
+
+| 원하는 화면 | 켤 항목 |
+|------------|--------|
+| AI 칩 + Pi CPU | `hailo` |
+| 날씨 시계만 | `weather` |
+| 날씨 + Pi CPU | `weather`, `cpu_monitor` (`config.json`의 `cpu_monitor.restore_theme`는 `0`) |
+| 사진 액자 | `slideshow` |
+
+**알아둘 점**
+
+- 화면 모드를 여러 개 켜면 **하나만** 동작합니다. 순서는 `camera` > `slideshow` > `console` > `hailo` > `cpu_monitor`입니다.
+- `features.json`이 있으면 `config.json`의 `enabled` 값보다 우선합니다. 파일이 없으면 `config.json` 값을 따릅니다.
+- 웹 화면에서 켜고 끈 내용도 `features.json`에 저장됩니다. (`weather`는 파일에서만 바꿉니다.)
+
+### AI 칩 모니터
+
+AI 칩 화면과 Pi CPU 화면을 각각 30초씩 번갈아 표시합니다. 이 모드에서는 날씨 화면이 나오지 않습니다.
+
+| AI 칩 화면 항목 | 뜻 |
+|----------------|----|
+| CHIP TEMP | 칩 온도. 60°C 미만 하늘색, 75°C 미만 노란색, 그 이상 분홍색 |
+| IDLE / BUSY / OFF | 추론 서버(`hailo-ollama`)가 대기 중 / 작업 중 / 꺼짐 |
+| MODEL | 메모리에 올라온 AI 모델. 없으면 `not loaded` |
+| PCIe | 칩과 Pi의 연결 속도 |
+| FIRMWARE | 칩 펌웨어 버전 |
+
+- BUSY는 추론 서버가 제시간에 응답하지 않으면 작업 중으로 판단하는 **추정값**입니다. 작업 중에는 모델 이름 대신 `in use`가 나올 수 있습니다.
+- 화면은 30초마다 바뀌며, 표시되는 동안에는 수치가 갱신되지 않습니다.
+- NPU 사용률은 HailoRT 5.1.1 + Hailo-10H + `hailo-ollama` 환경에서 값이 나오지 않아 표시하지 않습니다.
+- 표시 시간은 웹 화면의 "AI 칩 모니터"나 `config.json`의 `hailo`에서 바꿉니다.
+
+| 항목 | 설명 | 기본값 |
+|------|------|--------|
+| `hailo.show_sec` | AI 칩 화면 표시 시간 (초) | `30` |
+| `hailo.cpu_sec` | Pi CPU 화면 표시 시간 (초) | `30` |
+
+### 웹 설정 화면
+
+브라우저에서 `http://[라즈베리파이 IP]:[web_port]`로 접속하고, `config.json`의 `web_auth.username`(기본 `admin`)과 3번에서 정한 비밀번호를 입력합니다.
+
+![웹 설정 UI](docs/screenshots/web-config-ui.png)
+
+> 위 그림은 AI 칩 모니터를 추가하기 전의 화면입니다. 지금은 "AI 칩 모니터" 카드가 있고, 미리보기 탭은 "AI 칩 화면"과 "CPU 화면"입니다.
+
+저장 버튼을 누르면 화면 켜기·끄기와 표시 시간은 다음 순서부터 반영됩니다. 다만 **날씨 API Key와 도시는 서비스를 다시 시작해야** 반영됩니다. `config.json`, `features.json`, 코드 파일을 직접 고친 경우에도 다시 시작해야 합니다.
+
+### 상세 설정 (`config.json`)
+
+전체 예시는 [`config.example.json`](config.example.json)에 있습니다.
 
 #### 기본 설정
 
@@ -146,173 +161,118 @@ bash install.sh
 |------|------|--------|
 | `device_ip` | GeekMagic 장치 IP 주소 | — |
 | `city` | 날씨 조회 도시명 (OpenWeatherMap 기준) | `Seoul` |
-| `api_key` | OpenWeatherMap API Key | `""` (없으면 더미 데이터) |
+| `api_key` | OpenWeatherMap API Key | `""` (없으면 샘플 데이터) |
 | `temp_unit` | 온도 단위 `metric`(°C) / `imperial`(°F) | `metric` |
 | `time_format` | 시간 형식 `24h` / `12h` | `24h` |
 | `refresh_interval_sec` | 날씨 화면 업데이트 주기 (초) | `60` |
 | `weather_interval_min` | 날씨 API 호출 주기 (분) | `10` |
-| `push_timeout_sec` | 장치 Push 요청 타임아웃 (초) | `8` |
-| `push_retries` | Push 실패 시 재시도 횟수 | `3` |
-| `web_port` | 웹 설정 UI 포트 | `8080` |
-| `web_auth` | 웹 UI/API HTTP Basic 인증 계정 | — (필수) |
-| `night_mode.enabled` | 야간 모드 (지정 시간대 Push 중단) | `false` |
+| `push_timeout_sec` | 장치 전송 타임아웃 (초) | `8` |
+| `push_retries` | 전송 실패 시 재시도 횟수 | `3` |
+| `web_port` | 웹 설정 화면 포트 | `8080` |
+| `web_auth` | 웹 로그인 계정 | — (필수) |
+| `night_mode` | 지정한 시간대(`start`~`end`)에는 화면 전송 중단 | 꺼짐 |
 
 #### CPU 모니터 (`cpu_monitor`)
 
 | 항목 | 설명 | 기본값 |
 |------|------|--------|
-| `enabled` | CPU 모니터 교대 표시 활성화 | `false` |
-| `show_sec` | CPU 정보 표시 시간 (초) | `10` |
-| `rest_sec` | GeekMagic 내장 테마 표시 시간 (초) | `50` |
-| `restore_theme` | CPU 종료 후 복원할 내장 테마 번호 (0=날씨 커스텀) | `1` |
+| `show_sec` | CPU 화면 표시 시간 (초) | `10` |
+| `rest_sec` | 날씨 또는 내장 테마 표시 시간 (초) | `50` |
+| `restore_theme` | CPU 화면 뒤에 보여줄 화면 (`0`=날씨, 그 외=내장 테마 번호) | `1` |
 
 #### 슬라이드쇼 (`slideshow`)
 
 | 항목 | 설명 | 기본값 |
 |------|------|--------|
-| `enabled` | 슬라이드쇼 활성화 | `false` |
-| `folder` | 사진 폴더 경로 | `/home/pi/Pictures` |
+| `folder` | 사진 폴더 경로 (본인 폴더로 변경) | `/home/pi/Pictures` |
 | `show_sec` | 사진 1장 표시 시간 (초) | `10` |
-| `rest_sec` | 사진 사이 내장 테마 표시 시간 (0=연속 재생) | `0` |
-| `shuffle` | 랜덤 순서 재생 | `false` |
-| `restore_theme` | 사진 사이 복원할 내장 테마 번호 | `1` |
+| `rest_sec` | 사진 사이 내장 테마 표시 시간 (`0`=연속 재생) | `0` |
+| `shuffle` | 랜덤 순서 | `false` |
+| `restore_theme` | 사진 사이에 보여줄 내장 테마 번호 | `1` |
 
 #### 콘솔 출력 (`console`)
 
 | 항목 | 설명 | 기본값 |
 |------|------|--------|
-| `enabled` | 콘솔 출력 표시 활성화 | `false` |
-| `command` | 실행할 셸 명령어 | Pi 상태 조회 명령 |
-| `label` | 타이틀 바 텍스트 (비워두면 명령어 앞부분 표시) | `""` |
-| `refresh_sec` | 연속 모드: 명령 재실행 주기 (초) | `5` |
-| `show_sec` | 교대 모드: 콘솔 표시 시간 (초) | `30` |
-| `rest_sec` | 0=연속 표시, N=교대 표시 (내장 테마 표시 시간) | `0` |
-| `restore_theme` | 교대 모드 종료 후 복원할 내장 테마 번호 | `1` |
+| `command` | 실행할 명령 | Pi 상태 조회 명령 |
+| `label` | 제목 글자 | `""` |
+| `refresh_sec` | 연속 표시일 때 갱신 주기 (초) | `5` |
+| `show_sec` | 교대 표시일 때 표시 시간 (초) | `30` |
+| `rest_sec` | `0`=연속 표시, 그 외=내장 테마와 교대 | `0` |
+| `restore_theme` | 교대할 내장 테마 번호 | `1` |
 
-#### 카메라 촬영 슬라이드쇼 (`camera`)
+보안을 위해 `src/console_image.py`의 `ALLOWED_COMMANDS`에 등록한 명령만 실행합니다. 처음에는 `vcgencmd measure_temp && free -h && df -h /` 하나만 등록되어 있어, 웹 화면의 다른 예시 명령(`ps aux` 등)을 고르면 "허용되지 않은 명령"이 표시됩니다.
 
-별도의 USB 카메라 서버(예: 다른 Raspberry Pi + `camera_server/`)가 촬영한 사진을 주기적으로 가져와 장치에 슬라이드쇼로 표시합니다. 일반 폴더 슬라이드쇼보다 우선 표시됩니다.
+#### 카메라 슬라이드쇼 (`camera`)
+
+`camera_server/`를 실행 중인 장치(다른 Pi 등)에서 사진을 받아 표시합니다.
 
 | 항목 | 설명 | 기본값 |
 |------|------|--------|
-| `enabled` | 카메라 슬라이드쇼 활성화 | `false` |
 | `server_url` | 카메라 서버 주소 (`http://IP:PORT`) | — |
-| `api_token` | 카메라 서버 인증 토큰 (`CAMERA_API_TOKEN`과 동일 값) | — |
+| `api_token` | 카메라 서버 토큰 (서버의 `CAMERA_API_TOKEN`과 같아야 함) | — |
 | `show_sec` | 사진 1장 표시 시간 (초) | `10` |
-| `restore_theme` | 슬라이드쇼 종료 후 복원할 내장 테마 번호 | `1` |
+| `restore_theme` | 끝난 뒤 보여줄 내장 테마 번호 | `1` |
 
-### 실행
+카메라 서버는 `camera_server/install.sh`로 설치하며, 이때 입력한 토큰을 `camera.api_token`에도 넣습니다.
 
-**메인 서비스**
-```bash
-venv/bin/python3 main.py
-```
-웹 설정 UI: `http://[라즈베리파이 IP]:8080`
+### 비밀번호
 
-#### 웹 설정 UI로 접속하기
+`config.json`에는 비밀번호 원문이 아니라 해시(scrypt) 값만 저장합니다. 예전 방식의 `password` 항목이 남아 있으면 첫 접속 때 자동으로 해시로 바꾸고 원문은 지웁니다. 비밀번호를 잊었다면 `hash_password.py`로 다시 만들어 넣으세요.
 
-같은 네트워크의 브라우저에서 위 주소로 접속하면 아래와 같은 설정 화면이 나옵니다. 최초 접속 시 브라우저가 HTTP Basic 인증 로그인 창을 띄우며, `config.json`의 `web_auth`에 설정한 아이디/비밀번호를 입력해야 페이지가 열립니다.
+### 문제가 생겼을 때
 
-![웹 설정 UI](docs/screenshots/web-config-ui.png)
-
-화면 상단의 미리보기 카드는 `/preview` API로 현재 코드 기준 날씨+시계·CPU 화면을 즉시 렌더링해 보여주며, 이후 IP/도시/온도 단위 등 기본 설정, 야간 모드, CPU 모니터·슬라이드쇼·카메라·콘솔 출력 각 기능의 토글과 세부 옵션이 이어집니다. 값을 바꾸고 맨 아래 저장 버튼을 누르면 즉시 반영됩니다.
-
-웹 UI와 API는 HTTP Basic 인증을 요구합니다. 비밀번호는 평문으로 저장하지 않고, `config.json`에는 [werkzeug](https://pypi.org/project/Werkzeug/)의 `generate_password_hash`로 생성한 솔트 포함 해시(scrypt)만 저장합니다.
-
-동봉된 `hash_password.py`로 해시 값을 생성해 `config.json`에 붙여넣으세요.
+| 증상 | 확인할 것 |
+|------|----------|
+| 장치 화면이 바뀌지 않음 | `device_ip` 확인, 장치와 Pi가 같은 네트워크인지 확인 |
+| 웹 화면이 열리지 않음 | `web_port` 번호 확인, 다른 프로그램이 쓰는 포트인지 `ss -ltnp`로 확인 |
+| 로그인 창에서 `503` | `web_auth.password_hash`가 비어 있음 |
+| 설정을 바꿨는데 그대로임 | 서비스 재시작, `features.json` 값 확인 (`config.json`보다 우선) |
+| AI 칩 온도가 `--` | `ls /dev/hailo0`, `hailortcli fw-control identify` 확인, venv를 `--system-site-packages`로 만들었는지 확인 |
+| AI 칩 상태가 `OFF` | `systemctl status hailo-ollama` |
 
 ```bash
-venv/bin/python3 hash_password.py
-비밀번호 입력: (화면에 표시되지 않음)
-scrypt:32768:8:1$....
+systemctl status weather-clock        # 실행 상태
+journalctl -u weather-clock -f        # 실시간 로그
 ```
 
-```json
-"web_auth": {
-  "username": "jongils",
-  "password_hash": "scrypt:32768:8:1$..."
-}
-```
+> `main.py`(서비스)가 실행 중일 때 `cpu_monitor.py`를 따로 실행하지 마세요. 두 프로그램이 장치 화면을 서로 덮어씁니다. `cpu_monitor.py`는 서비스 없이 CPU 화면만 시험할 때 쓰며, 파일 안의 `DEVICE_IP`를 먼저 고쳐야 합니다.
 
-> 기존에 평문 `password` 값으로 되어 있던 `config.json`도 그대로 동작합니다 — 서버가 첫 요청 시 자동으로 해시로 변환해 저장하고 평문 값은 삭제합니다.
+---
 
-콘솔 화면은 보안을 위해 `src/console_image.py`의 `ALLOWED_COMMANDS`에 등록된 명령만 실행하며, 셸 문자열을 직접 실행하지 않습니다.
+### 개발자 참고
 
-카메라 서버는 `CAMERA_API_TOKEN` 환경변수와 클라이언트의 `camera.api_token` 값이 같아야 합니다. `camera_server/install.sh` 실행 시 토큰을 입력하고, 동일한 값을 메인 장치의 `config.json`에 설정하세요.
-
-모든 기능(슬라이드쇼, CPU 모니터, 콘솔 출력)은 웹 UI 또는 `config.json`으로 켜고 끌 수 있습니다.
-
-| 동작 | 반영 시점 |
-|------|-----------|
-| 기능 **켜기** (토글 ON) | 설정 저장 즉시 스레드 시작 |
-| 기능 **끄기** (토글 OFF) | 최대 1초 이내 스레드 종료 + 화면 자동 복원 |
-| 숫자·문자열 설정 변경 | 다음 사이클 시작 시 자동 반영 (재시작 불필요) |
-
-기능을 끄면 해당 스레드가 즉시 종료되고, `restore_theme`에 설정된 내장 테마(또는 날씨+시계 화면)로 장치 화면이 자동으로 복원됩니다.
-
-> **주의 1**: `main.py`가 실행 중일 때 `cpu_monitor.py`를 별도로 실행하면 두 프로세스가 장치 테마를 서로 덮어써 충돌이 발생합니다. CPU 모니터는 반드시 `main.py` 내 통합 스케줄러를 사용하세요.
-
-> **주의 2 (코드 변경 후 반드시 재시작)**: `config.json` 설정 값은 실시간 반영되지만, `src/*.py` 또는 `templates/index.html` 파일을 직접 수정한 경우에는 서비스를 재시작해야 변경 사항이 적용됩니다. Python 모듈은 서비스 기동 시 메모리에 로드되며 이후 파일이 바뀌어도 자동으로 다시 읽지 않습니다. (Flask 템플릿은 요청마다 디스크에서 읽으나, Python 코드는 재시작 필수)
-> ```bash
-> sudo systemctl restart weather-clock
-> ```
-
-**CPU 모니터 standalone (main.py 미실행 시 전용)**
-```bash
-venv/bin/python3 cpu_monitor.py
-```
-CPU 정보 표시 → 장치 내장 테마 복원 → 반복 / 종료: `Ctrl+C`
-
-### 프로젝트 구조
+#### 프로젝트 구조
 
 ```
-├── main.py                  # 메인 진입점 (통합 스케줄러)
-├── cpu_monitor.py           # CPU 모니터 standalone (main.py 미실행 시 전용)
-├── config.json              # 설정 파일
-├── requirements.txt
-├── install.sh               # systemd 서비스 등록 스크립트
-├── hash_password.py         # web_auth.password_hash 값 생성 도구
+├── main.py                  # 시작 파일
+├── cpu_monitor.py           # CPU 모니터 단독 실행용
+├── config.example.json      # 세부 설정 예시
+├── features.example.json    # 화면 켜기·끄기 예시
+├── install.sh               # systemd 서비스 등록
+├── hash_password.py         # 웹 비밀번호 해시 생성
 ├── src/
-│   ├── weather_api.py       # OpenWeatherMap API 연동
-│   ├── image_generator.py   # Pillow 날씨+시계 이미지 생성
-│   ├── cpu_image.py         # Pillow CPU 모니터 이미지 생성
-│   ├── slideshow.py         # 슬라이드쇼 이미지 처리 (리사이즈·EXIF·캐시)
-│   ├── console_image.py     # 명령어 출력 → 240×240 이미지 렌더링
-│   ├── camera_client.py     # 카메라 서버 HTTP 클라이언트 (촬영·다운로드)
-│   ├── push_client.py       # GeekMagic HTTP API 클라이언트
-│   ├── scheduler.py         # 멀티스레드 스케줄러 (표시 우선순위 조율)
-│   └── web_config.py        # Flask 웹 설정 서버
-├── camera_server/           # (별도 Pi에서 실행) USB 카메라 캡처 서버
-│   ├── camera_server.py
-│   └── install.sh
-├── templates/
-│   └── index.html           # 웹 설정 UI
-├── docs/screenshots/         # README용 스크린샷
-└── cache/
-    ├── current.jpg          # 현재 날씨+시계 이미지
-    ├── cpu_current.jpg      # 현재 CPU 모니터 이미지
-    ├── slideshow/           # 슬라이드쇼 처리 이미지 캐시
-    ├── camera_feed/         # 카메라 슬라이드쇼 다운로드 캐시
-    └── console/             # 콘솔 출력 이미지 캐시
+│   ├── features.py          # features.json 읽기·저장, 우선순위
+│   ├── hailo_status.py      # AI 칩 상태 수집
+│   ├── hailo_image.py       # AI 칩 화면 그리기
+│   ├── cpu_image.py         # CPU 화면 그리기
+│   ├── weather_api.py       # OpenWeatherMap 연동
+│   ├── image_generator.py   # 날씨+시계 화면 그리기
+│   ├── slideshow.py         # 사진 처리
+│   ├── console_image.py     # 명령 결과 화면 그리기
+│   ├── camera_client.py     # 카메라 서버 클라이언트
+│   ├── push_client.py       # GeekMagic 전송
+│   ├── scheduler.py         # 화면 순서 관리
+│   └── web_config.py        # 웹 설정 서버
+├── camera_server/           # (별도 Pi) 카메라 서버
+├── templates/index.html     # 웹 설정 화면
+├── tests/                   # 테스트
+└── docs/screenshots/        # README 그림
 ```
 
-### 아키텍처
+테스트 실행: `venv/bin/python3 -m unittest tests.test_security_and_scheduler`
 
-```
-main.py
-  ├── [scheduler thread]    날씨+시계 이미지 → Push (매 N초)
-  │     └─ 슬라이드쇼·콘솔·CPU·카메라 표시 중이면 자동 skip
-  ├── [cpu-monitor thread]  내장 테마(rest_sec) → CPU Push(show_sec) → 테마 복원 → 반복
-  ├── [slideshow thread]    사진 리사이즈 → Push(show_sec) → [테마(rest_sec)] → 반복
-  ├── [camera thread]       카메라 서버에서 사진 다운로드 → Push(show_sec) → 반복
-  ├── [console thread]      명령 실행 → 이미지 Push → 대기 → 반복
-  │     연속 모드: refresh_sec마다 갱신 / 교대 모드: 내장 테마 → 콘솔 → 반복
-  └── [Flask thread]        웹 설정 UI (포트 8080)
-
-모든 Push는 threading.Lock(_push_lock)으로 동시 실행 방지
-```
-
-### 장치 HTTP API
+#### 장치 HTTP API
 
 | 엔드포인트 | 설명 |
 |-----------|------|
@@ -323,26 +283,23 @@ main.py
 | `GET /img.json` | 현재 표시 이미지 경로 조회 |
 | `GET /v.json` | 펌웨어 버전 조회 |
 
-> **주의 1**: `requests` 라이브러리는 ESP8266의 `Content-Length` 중복 헤더 버그로 사용 불가. `http.client`를 직접 사용합니다.  
-> **주의 2**: `/set?theme=3&img=...` 조합 쿼리는 ESP8266 펌웨어가 `img=`를 무시합니다. 이미지 업로드 → 테마 전환 → 이미지 지정을 반드시 **별도 3단계 요청**으로 분리해야 합니다.
+- `requests` 라이브러리는 ESP8266의 `Content-Length` 중복 헤더 버그 때문에 장치 통신에 쓸 수 없어 `http.client`를 사용합니다.
+- `/set?theme=3&img=...`처럼 합치면 장치가 `img=`를 무시합니다. 업로드 → 테마 전환 → 이미지 지정을 **세 번의 요청**으로 나눠야 합니다.
 
-### 웹 설정 UI 엔드포인트
+#### 웹 서버 엔드포인트
 
 | 경로 | 설명 |
 |------|------|
-| `GET /` | 설정 메인 페이지 |
+| `GET /` | 설정 화면 |
 | `POST /config` | 설정 저장 |
-| `GET /status` | 장치 연결 상태 + 현재 시각 JSON |
-| `GET /push-now` | 날씨+시계 화면 즉시 업데이트 |
-| `GET /preview?type=weather\|cpu` | 현재 코드로 날씨+시계 또는 CPU 화면을 즉시 렌더링해 미리보기 |
-| `GET /slideshow-info?folder=` | 지정 폴더의 이미지 수 반환 |
-| `GET /console-preview?command=&label=` | 명령어 실행 결과 이미지 즉시 생성 반환 |
-| `GET /camera/status` | 카메라 서버 연결 상태 + 저장된 사진 수 |
-| `POST /camera/capture` | 카메라 서버에 촬영 명령 전달 |
-| `GET /camera/photos` | 카메라로 촬영한 사진 목록 |
-| `GET /camera/photo/<파일명>` | 촬영된 사진 파일 반환 |
-| `DELETE /camera/delete/<파일명>` | 촬영된 사진 1장 삭제 |
-| `DELETE /camera/delete-all` | 촬영된 사진 전체 삭제 |
+| `GET /status` | 장치 연결 상태 |
+| `GET /push-now` | 화면 즉시 전송 (AI 칩 모드에서는 AI 칩 화면) |
+| `GET /preview?type=hailo\|cpu\|weather` | 화면 미리보기 |
+| `GET /slideshow-info?folder=` | 폴더의 사진 수 |
+| `GET /console-preview?command=&label=` | 명령 결과 미리보기 |
+| `GET /camera/status`, `GET /camera/photos`, `GET /camera/photo/<파일명>` | 카메라 상태·사진 조회 |
+| `POST /camera/capture` | 촬영 |
+| `DELETE /camera/delete/<파일명>`, `DELETE /camera/delete-all` | 사진 삭제 |
 
 ---
 
@@ -351,6 +308,14 @@ main.py
 ### Overview
 
 This project pushes real-time weather, clock, CPU stats, slideshows, camera-captured photos, and console output as 240×240 images to a GeekMagic SmallTV Ultra display from a Raspberry Pi 5. It uses only the device's built-in HTTP API — no firmware modification required.
+
+### AI Chip Monitor and Feature Switches
+
+The `hailo` mode alternates a Hailo AI chip status screen and a Pi CPU screen (30 s each). Which screens run is set in `features.json` (copy `features.example.json`), grouped into `ai_monitor` and `original` features; it overrides the `enabled` values in `config.json`. Only one screen mode runs at a time: `camera` > `slideshow` > `console` > `hailo` > `cpu_monitor`. Restart the service after editing the file. The AI chip screen needs the HailoRT system package, so create the venv with `--system-site-packages`. See the Korean section above for details.
+
+| AI Chip Monitor |
+|:---:|
+| ![AI chip screen](docs/screenshots/hailo-monitor.jpg) |
 
 ### Screenshots
 
@@ -374,7 +339,7 @@ Current display design — large, high-legibility text on a minimal neon frame. 
 ### Display Priority
 
 ```
-Camera Slideshow > Local Slideshow > CPU Monitor ≈ Console > Weather + Clock
+Camera > Local Slideshow > Console > AI Chip Monitor > CPU Monitor > Weather + Clock
 ```
 
 ### Requirements
@@ -392,7 +357,7 @@ git clone https://github.com/jongils/GeekMagic-WeatherClock.git
 cd GeekMagic-WeatherClock
 
 # 2. Create virtual environment and install dependencies
-python3 -m venv venv
+python3 -m venv --system-site-packages venv
 venv/bin/pip install -r requirements.txt
 
 # 3. Create configuration file (required — see table below)
@@ -492,7 +457,7 @@ Open the address above from a browser on the same network to see the settings pa
 
 ![Web config UI](docs/screenshots/web-config-ui.png)
 
-The preview card at the top renders the current weather+clock and CPU screens live via the `/preview` API, followed by core settings (IP, city, units), night mode, and toggles/options for CPU monitor, slideshow, camera, and console output. Changes take effect immediately after saving at the bottom.
+The preview card at the top renders the AI chip and CPU screens live via the `/preview` API, followed by core settings (IP, city, units), night mode, and toggles/options for CPU monitor, slideshow, camera, and console output. Changes take effect immediately after saving at the bottom.
 
 The web UI and APIs require HTTP Basic authentication configured through `web_auth` in `config.json`. Passwords are never stored in plaintext — `config.json` only holds a salted hash (scrypt) generated by [werkzeug](https://pypi.org/project/Werkzeug/)'s `generate_password_hash`.
 
@@ -529,7 +494,7 @@ When a feature is disabled, its thread exits immediately and the device display 
 
 > **Warning 1**: Running `cpu_monitor.py` while `main.py` is active causes a race condition — both processes fight over the device theme. Use the integrated scheduler in `main.py` instead.
 
-> **Warning 2 (restart required after code changes)**: While `config.json` values are reloaded at runtime, any changes to `src/*.py` or `templates/index.html` require a service restart to take effect. Python modules are loaded into memory at startup and are not reloaded automatically when files change on disk. (Flask templates are re-read per request, but Python code is not.)
+> **Warning 2 (restart required after code changes)**: Changes saved in the web UI apply at runtime (the weather API key and city need a restart); manual edits to `config.json` or `features.json`, and any changes to `src/*.py` or `templates/index.html` require a service restart to take effect. Python modules are loaded into memory at startup and are not reloaded automatically when files change on disk. (Flask templates are re-read per request, but Python code is not.)
 > ```bash
 > sudo systemctl restart weather-clock
 > ```
@@ -611,7 +576,7 @@ All pushes are serialized via threading.Lock (_push_lock)
 | `POST /config` | Save settings |
 | `GET /status` | Device connection status + current time (JSON) |
 | `GET /push-now` | Force an immediate weather+clock update |
-| `GET /preview?type=weather\|cpu` | Instantly render a live preview of the weather+clock or CPU screen from current code |
+| `GET /preview?type=hailo\|cpu\|weather` | Instantly render a live preview of the weather+clock or CPU screen from current code |
 | `GET /slideshow-info?folder=` | Return the photo count for a given folder |
 | `GET /console-preview?command=&label=` | Instantly render and return a preview of a command's output |
 | `GET /camera/status` | Camera server connection status + saved photo count |
@@ -633,4 +598,4 @@ MIT
 
 ---
 
-*Last updated: 2026-07-26*
+*Last updated: 2026-12-26*

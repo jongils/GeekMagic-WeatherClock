@@ -10,3 +10,4 @@ logs/
 .claude/
 /push_client.py
 config.json
+features.json

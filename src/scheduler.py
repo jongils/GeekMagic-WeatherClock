@@ -66,6 +66,9 @@ class WeatherClockScheduler:
         """날씨+시계 이미지 생성 → 장치 Push.
         슬라이드쇼·내장 테마 모드·CPU 표시 중에는 skip.
         """
+        if not self.config.get("weather", {}).get("enabled", True):
+            logger.debug("날씨 화면 비활성화 — Push 건너뜀")
+            return
         if self.config.get("camera", {}).get("enabled", False):
             logger.debug("카메라 슬라이드쇼 모드 — 날씨 Push 건너뜀")
             return
