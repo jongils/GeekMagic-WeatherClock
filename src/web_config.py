@@ -101,6 +101,11 @@ def get_default_config() -> dict:
             "rest_sec":      50,
             "restore_theme": 0,
         },
+        "hailo": {
+            "enabled":     False,
+            "show_sec":    30,
+            "cpu_sec":     30,
+        },
         "slideshow": {
             "enabled":       False,
             "folder":        "/home/pi/Pictures",
@@ -163,6 +168,12 @@ def save_config_route():
         config["cpu_monitor"]["rest_sec"]      = int(data.get("cpu_monitor_rest_sec",  50))
         config["cpu_monitor"]["restore_theme"] = int(data.get("cpu_monitor_restore_theme", 0))
 
+        if "hailo" not in config:
+            config["hailo"] = {}
+        config["hailo"]["enabled"]     = data.get("hailo_enabled") == "on"
+        config["hailo"]["show_sec"]    = int(data.get("hailo_show_sec", 30))
+        config["hailo"]["cpu_sec"]     = int(data.get("hailo_cpu_sec",  30))
+
         if "slideshow" not in config:
             config["slideshow"] = {}
         config["slideshow"]["enabled"]       = data.get("slideshow_enabled") == "on"
@@ -200,6 +211,9 @@ def save_config_route():
             _scheduler.config.update(config)
 
             import threading
+
+            if config["hailo"]["enabled"]:
+                _scheduler.start_hailo_thread()
 
             # CPU 모니터 스레드 동적 시작 (설정 저장 시 활성화된 경우)
             if (config.get("cpu_monitor", {}).get("enabled", False)
@@ -274,6 +288,9 @@ def push_now():
     """즉시 화면 업데이트 트리거"""
     if _scheduler:
         try:
+            if _scheduler._hailo_enabled():
+                _scheduler._push_hailo_frame("hailo")
+                return jsonify({"result": "ok", "message": "화면 업데이트 완료"})
             _scheduler._update_weather()
             _scheduler._update_display()
             return jsonify({"result": "ok", "message": "화면 업데이트 완료"})
@@ -303,11 +320,14 @@ def slideshow_info():
 @app.route("/preview")
 def preview():
     """현재 코드로 날씨/CPU 화면을 즉시 렌더링해 미리보기한다."""
-    kind = request.args.get("type", "weather")
+    kind = request.args.get("type", "hailo")
     try:
         if kind == "cpu":
             from src.cpu_image import generate_cpu_image
             image = generate_cpu_image()
+        elif kind == "hailo":
+            from src.hailo_image import generate_hailo_image
+            image = generate_hailo_image()
         else:
             from src.image_generator import generate_weather_clock
             config = load_config()

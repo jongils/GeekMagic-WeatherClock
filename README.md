@@ -5,6 +5,16 @@
 
 ---
 
+## 🧠 AI 칩(Hailo) 모니터
+
+Raspberry Pi 5에 장착된 Hailo 칩 상태와 Pi 5 CPU 상태를 번갈아 표시합니다 (기본: 각 30초). 이 모드에서는 날씨 화면을 표시하지 않습니다.
+CPU 화면은 사용률·온도·메모리·디스크를, AI 칩 화면은 칩 온도, 추론 서버 상태(IDLE/BUSY/OFF), 로드된 모델, PCIe 링크, 펌웨어 버전입니다.
+
+- `config.json`의 `hailo.enabled` 또는 웹 UI의 "AI 칩 모니터"에서 켭니다.
+- `hailo_platform`은 시스템 패키지이므로 venv를 `python3 -m venv --system-site-packages venv`로 만들어야 합니다.
+- BUSY는 `hailo-ollama`가 `/api/ps`에 제시간에 응답하지 않을 때의 추정값입니다.
+- NPU 사용률은 HailoRT 5.1.1 + Hailo-10H + `hailo-ollama` 환경에서 값이 나오지 않아 표시하지 않습니다.
+
 ## 한국어
 
 ### 개요

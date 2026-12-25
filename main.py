@@ -49,6 +49,11 @@ DEFAULT_CONFIG = {
         "show_sec":     10,
         "interval_sec": 60,
     },
+    "hailo": {
+        "enabled":     False,
+        "show_sec":    30,
+        "cpu_sec":     30,
+    },
 }
 
 

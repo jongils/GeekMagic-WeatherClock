@@ -5,11 +5,14 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
+import requests
 from werkzeug.security import generate_password_hash
 
 from src.console_image import run_command
 from src.scheduler import WeatherClockScheduler
 from src import web_config
+from src import hailo_status
+from src.hailo_image import generate_hailo_image
 from camera_server import camera_server
 
 
@@ -37,6 +40,16 @@ class WebAuthTests(unittest.TestCase):
         token = base64.b64encode(b"admin:secret").decode()
         response = self.client.get("/status", headers={"Authorization": f"Basic {token}"})
         self.assertEqual(response.status_code, 200)
+
+    def test_settings_page_renders(self):
+        with open(self.tmp.name) as f:
+            stored = json.load(f)
+        with open(self.tmp.name, "w") as f:
+            json.dump({**web_config.get_default_config(), **stored}, f)
+        token = base64.b64encode(b"admin:secret").decode()
+        response = self.client.get("/", headers={"Authorization": f"Basic {token}"})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('name="hailo_enabled"', response.get_data(as_text=True))
 
     def test_non_ascii_wrong_password_is_rejected_without_server_error(self):
         token = base64.b64encode("admin:잘못된암호".encode("utf-8")).decode()
@@ -127,6 +140,40 @@ class WeatherPushTests(unittest.TestCase):
         scheduler._update_display()
 
         push_client.push_image.assert_called_once()
+
+
+class HailoStatusTests(unittest.TestCase):
+    def test_read_timeout_means_busy(self):
+        with patch.object(hailo_status.requests, "get",
+                          side_effect=requests.exceptions.ReadTimeout):
+            self.assertEqual(hailo_status._read_llm()["state"], "BUSY")
+
+    def test_connection_error_means_off(self):
+        with patch.object(hailo_status.requests, "get",
+                          side_effect=requests.exceptions.ConnectionError):
+            self.assertEqual(hailo_status._read_llm()["state"], "OFF")
+
+    def test_image_renders_without_any_data(self):
+        self.assertEqual(generate_hailo_image({"state": "OFF"}).size, (240, 240))
+
+    def test_loop_alternates_ai_chip_and_cpu_without_weather(self):
+        scheduler = WeatherClockScheduler(
+            {"hailo": {"enabled": True, "show_sec": 30, "cpu_sec": 30}},
+            Mock(), Mock(), Mock(),
+        )
+        scheduler._running = True
+        frames, waits = [], []
+
+        def wait(seconds):
+            waits.append(seconds)
+            scheduler._running = len(waits) < 2
+
+        scheduler._push_hailo_frame = frames.append
+        scheduler._wait_hailo = wait
+        scheduler._hailo_loop()
+
+        self.assertEqual(frames, ["hailo", "cpu"])
+        self.assertEqual(waits, [30, 30])
 
 
 if __name__ == "__main__":
