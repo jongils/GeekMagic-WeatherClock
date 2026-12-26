@@ -22,6 +22,7 @@
 │   ├── console_image.py     # 명령 결과 화면 그리기
 │   ├── camera_client.py     # 카메라 서버 클라이언트
 │   ├── push_client.py       # GeekMagic 전송
+│   ├── ip_overlay.py        # 화면 상단 IP 표시
 │   ├── scheduler.py         # 화면 순서 관리
 │   └── web_config.py        # 웹 설정 서버
 ├── camera_server/           # (별도 Pi) 카메라 서버
@@ -45,6 +46,8 @@ main.py
   └── [Flask]               웹 설정 화면 (web_port)
 ```
 
+- 전송 직전에 `src/ip_overlay.py`가 화면 상단 중앙에 Pi의 IP를 넣습니다. 장치 내장 테마 화면에는 표시되지 않습니다.
+- CPU 화면은 팬 속도 점을 깜빡이기 위해 GIF(`cpu_status.gif`)로, 나머지는 JPEG(`weather_clock.jpg`)로 보냅니다.
 - 모든 전송은 `threading.Lock`(`_push_lock`)으로 한 번에 하나씩 처리합니다.
 - 화면 모드의 우선순위는 `src/features.py`의 `PRIORITY`에서 정합니다. 시작할 때와 웹에서 저장할 때 가장 앞선 모드 하나만 켭니다.
 - 날씨 화면은 `features.json`의 `weather`가 `false`이거나 다른 모드가 켜져 있으면 전송하지 않습니다.

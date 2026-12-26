@@ -1,6 +1,6 @@
 # GeekMagic SmallTV Ultra — Weather Clock & System Monitor
 
-Raspberry Pi에서 AI 칩 상태, CPU 상태, 날씨, 사진 등을 GeekMagic SmallTV Ultra 화면에 보여주는 프로그램입니다. 장치 펌웨어는 고치지 않습니다.
+Raspberry Pi에서 AI 칩 상태, CPU 상태, 날씨, 사진 등을 GeekMagic SmallTV Ultra 화면에 보여주는 프로그램입니다. 장치 펌웨어는 고치지 않습니다. 보내는 화면의 상단에는 Raspberry Pi의 IP가 표시됩니다.
 
 [English](docs/README.en.md)
 
@@ -109,6 +109,18 @@ sudo systemctl restart weather-clock
 - 화면 모드를 여러 개 켜면 **하나만** 동작합니다. 순서는 `camera` > `slideshow` > `console` > `hailo` > `cpu_monitor`입니다.
 - `features.json`이 있으면 `config.json`의 `enabled` 값보다 우선합니다. 파일이 없으면 `config.json` 값을 따릅니다.
 - 웹 화면에서 켜고 끈 내용도 `features.json`에 저장됩니다. (`weather`는 파일에서만 바꿉니다.)
+
+## CPU 화면의 팬 속도 점
+
+CPU 화면 오른쪽 위의 점은 Pi 5 쿨링팬 속도를 나타냅니다. 화면을 보낼 때의 속도이며, 다음에 보낼 때 갱신됩니다.
+
+| 팬 속도 (RPM) | 점 색 | 깜빡임 |
+|--------------|------|--------|
+| 0 또는 알 수 없음 | 회색 | 없음 |
+| 3500 미만 | 하늘색 | 느림 (1초) |
+| 3500 ~ 5499 | 초록색 | 0.6초 |
+| 5500 ~ 7499 | 노란색 | 빠름 (0.3초) |
+| 7500 이상 | 분홍색 | 매우 빠름 (0.12초) |
 
 ## 웹 설정 화면
 

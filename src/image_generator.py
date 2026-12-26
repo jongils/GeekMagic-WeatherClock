@@ -119,6 +119,21 @@ def generate_error_screen(error_msg="ERROR"):
     return img.convert("RGB")
 
 
+def save_animation(frames, path, duration_ms=None):
+    """GIF로 저장. 프레임이 여러 장이면 duration_ms 간격으로 반복한다."""
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        options = {}
+        if len(frames) > 1:
+            options = {"save_all": True, "append_images": frames[1:],
+                       "duration": duration_ms, "loop": 0}
+        frames[0].save(path, "GIF", optimize=True, **options)
+        return True
+    except Exception as exc:
+        logger.error("GIF 저장 실패: %s", exc)
+        return False
+
+
 def save_image(img, path, quality=93):
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
