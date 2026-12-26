@@ -11,6 +11,7 @@ import secrets
 from io import BytesIO
 
 from src import features
+from src.ip_overlay import draw_ip
 
 logger = logging.getLogger(__name__)
 
@@ -332,8 +333,20 @@ def preview():
     kind = request.args.get("type", "hailo")
     try:
         if kind == "cpu":
-            from src.cpu_image import generate_cpu_image
-            image = generate_cpu_image()
+            from src.cpu_image import generate_cpu_frames
+            frames, blink_ms = generate_cpu_frames()
+            device_ip = load_config().get("device_ip", "")
+            frames = [draw_ip(frame, device_ip) for frame in frames]
+            output = BytesIO()
+            options = {}
+            if len(frames) > 1:
+                options = {"save_all": True, "append_images": frames[1:],
+                           "duration": blink_ms, "loop": 0}
+            frames[0].save(output, "GIF", **options)
+            output.seek(0)
+            response = send_file(output, mimetype="image/gif", max_age=0)
+            response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+            return response
         elif kind == "hailo":
             from src.hailo_image import generate_hailo_image
             image = generate_hailo_image()
@@ -351,6 +364,7 @@ def preview():
                 }
             image = generate_weather_clock(weather, config)
 
+        image = draw_ip(image, load_config().get("device_ip", ""))
         output = BytesIO()
         image.save(output, "JPEG", quality=93, optimize=True, subsampling=0)
         output.seek(0)
@@ -453,7 +467,7 @@ def console_preview():
 
     try:
         from src.console_image import generate_console_image
-        img = generate_console_image(command, label)
+        img = draw_ip(generate_console_image(command, label), config.get("device_ip", ""))
         preview_path = os.path.join(
             os.path.dirname(os.path.dirname(__file__)), "cache", "console_preview.jpg"
         )

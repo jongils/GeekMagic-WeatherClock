@@ -113,11 +113,11 @@ class WeatherClockScheduler:
 
         매 사이클 시작 시 self.config를 다시 읽어 웹 UI 변경 사항을 반영한다.
         """
-        from src.cpu_image import generate_cpu_image
-        from src.image_generator import save_image
+        from src.cpu_image import generate_cpu_frames
+        from src.image_generator import save_animation
 
         cpu_path = os.path.join(
-            os.path.dirname(os.path.dirname(__file__)), "cache", "cpu_current.jpg"
+            os.path.dirname(os.path.dirname(__file__)), "cache", "cpu_current.gif"
         )
 
         # ── 최초 기동 시 설정 읽기 ──────────────────────────
@@ -182,8 +182,8 @@ class WeatherClockScheduler:
             self._showing_cpu = True
             try:
                 with self._push_lock:
-                    img = generate_cpu_image()
-                    if save_image(img, cpu_path):
+                    frames, blink_ms = generate_cpu_frames()
+                    if save_animation(frames, cpu_path, blink_ms):
                         self.push_client.push_image(cpu_path)
                         logger.info(f"CPU 모니터 표시 ({show_sec}초)")
             except Exception as e:
@@ -533,15 +533,21 @@ class WeatherClockScheduler:
 
     def _push_hailo_frame(self, kind: str):
         """kind: 'hailo'(AI 칩) 또는 'cpu'(Pi 5) 화면을 만들어 Push"""
-        from src.cpu_image import generate_cpu_image
+        from src.cpu_image import generate_cpu_frames
         from src.hailo_image import generate_hailo_image
-        from src.image_generator import save_image
+        from src.image_generator import save_image, save_animation
 
-        generate = generate_hailo_image if kind == "hailo" else generate_cpu_image
         try:
             with self._push_lock:
-                if save_image(generate(), self.image_path):
-                    self.push_client.push_image(self.image_path)
+                if kind == "hailo":
+                    path = self.image_path
+                    saved = save_image(generate_hailo_image(), path)
+                else:
+                    path = os.path.splitext(self.image_path)[0] + "_cpu.gif"
+                    frames, blink_ms = generate_cpu_frames()
+                    saved = save_animation(frames, path, blink_ms)
+                if saved:
+                    self.push_client.push_image(path)
         except Exception as e:
             logger.error(f"AI 칩 모니터 Push 실패 ({kind}): {e}")
 

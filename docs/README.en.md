@@ -209,7 +209,7 @@ Project structure, architecture and HTTP APIs are described in [development.md](
 ### Known Limitations
 
 - External images can only be displayed in Photo Album mode (`theme=3`)
-- The device always references `weather_clock.jpg` internally — the filename cannot be changed
+- Static screens are uploaded as `weather_clock.jpg`; the animated CPU screen uses `cpu_status.gif`
 - `img.json` periodically resets to the internal saved path; the file content itself must be overwritten
 
 ### License

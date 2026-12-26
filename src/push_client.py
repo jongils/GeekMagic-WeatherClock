@@ -7,11 +7,16 @@ import uuid
 import os
 import logging
 import time
+from io import BytesIO
+
+from PIL import Image, ImageSequence
+
+from src.ip_overlay import draw_ip
 
 logger = logging.getLogger(__name__)
 
 UPLOAD_FILENAME = "weather_clock.jpg"
-UPLOAD_PATH     = f"/image//{UPLOAD_FILENAME}"
+UPLOAD_GIF_FILENAME = "cpu_status.gif"   # 움직이는 화면용
 
 
 class GeekMagicClient:
@@ -30,16 +35,37 @@ class GeekMagicClient:
         conn.close()
         return status, text
 
-    def _post_file(self, path: str, filepath: str, filename: str) -> tuple[int, str]:
+    def _render(self, image_path: str) -> bytes:
+        """상단에 IP를 넣은 JPEG/GIF 데이터. 원본 파일은 바꾸지 않는다."""
+        try:
+            with Image.open(image_path) as image:
+                output = BytesIO()
+                if image_path.lower().endswith(".gif"):
+                    frames, durations = [], []
+                    for frame in ImageSequence.Iterator(image):
+                        durations.append(frame.info.get("duration", 0))
+                        frames.append(draw_ip(frame.convert("RGB"), self.device_ip))
+                    options = {}
+                    if len(frames) > 1:
+                        options = {"save_all": True, "append_images": frames[1:],
+                                   "duration": durations, "loop": 0}
+                    frames[0].save(output, "GIF", optimize=True, **options)
+                else:
+                    draw_ip(image, self.device_ip).save(
+                        output, "JPEG", quality=93, optimize=True, subsampling=0)
+                return output.getvalue()
+        except Exception as e:
+            logger.warning(f"IP 표시 실패 — 원본 이미지를 보냅니다: {e}")
+            with open(image_path, "rb") as f:
+                return f.read()
+
+    def _post_file(self, path: str, file_data: bytes, filename: str) -> tuple[int, str]:
         """multipart/form-data 파일 업로드"""
         boundary = uuid.uuid4().hex
-        with open(filepath, "rb") as f:
-            file_data = f.read()
-
         body = (
             f"--{boundary}\r\n"
             f'Content-Disposition: form-data; name="file"; filename="{filename}"\r\n'
-            f"Content-Type: image/jpeg\r\n\r\n"
+            f"Content-Type: image/{'gif' if filename.endswith('.gif') else 'jpeg'}\r\n\r\n"
         ).encode() + file_data + f"\r\n--{boundary}--\r\n".encode()
 
         conn = http.client.HTTPConnection(self.device_ip, timeout=self.timeout)
@@ -82,13 +108,16 @@ class GeekMagicClient:
             logger.error(f"이미지 파일 없음: {image_path}")
             return False
 
+        filename = (UPLOAD_GIF_FILENAME if image_path.lower().endswith(".gif")
+                    else UPLOAD_FILENAME)
+
         for attempt in range(1, self.retries + 1):
             try:
                 # ── 1단계: 이미지 업로드 ────────────────────────────
                 status, _ = self._post_file(
                     "/doUpload?dir=/image/",
-                    image_path,
-                    UPLOAD_FILENAME,
+                    self._render(image_path),
+                    filename,
                 )
                 if status != 200:
                     logger.warning(f"업로드 실패 (시도 {attempt}/{self.retries}): HTTP {status}")
@@ -103,7 +132,7 @@ class GeekMagicClient:
                     continue
 
                 # ── 3단계: 이미지 즉시 지정 (sleep 없이 연속 실행) ──
-                status3, body3 = self._get(f"/set?img={UPLOAD_PATH}")
+                status3, body3 = self._get(f"/set?img=/image//{filename}")
                 if status3 == 200:
                     logger.info("장치 화면 업데이트 완료 ✅")
                     return True

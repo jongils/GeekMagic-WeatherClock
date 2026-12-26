@@ -14,7 +14,7 @@ FONT_BOLD  = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf"
 FONT_SIZE  = 10          # 본문 폰트 크기
 TITLE_SIZE = 11          # 타이틀 폰트 크기
 LINE_H     = 12          # 줄 높이 (px)
-TITLE_H    = 20          # 타이틀 바 높이 (px)
+TITLE_H    = 32          # 타이틀 바 높이 (px)
 PADDING    = 3           # 좌우 여백 (px)
 IMG_W      = 240
 IMG_H      = 240
@@ -111,7 +111,7 @@ def generate_console_image(command: str, label: str = "") -> Image.Image:
     draw.rectangle([0, 0, IMG_W - 1, TITLE_H - 1], fill=(15, 25, 60))
     title_font = _get_font(FONT_BOLD, TITLE_SIZE)
     title_text = label if label else command[:28]
-    draw.text((PADDING, 4), f"❯ {title_text}", fill=(140, 180, 255), font=title_font)
+    draw.text((PADDING, 17), f"❯ {title_text}", fill=(140, 180, 255), font=title_font)
 
     # 본문 라인
     body_font = _get_font(FONT_PATH, FONT_SIZE)

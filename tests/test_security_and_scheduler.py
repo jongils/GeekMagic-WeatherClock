@@ -3,9 +3,11 @@ import json
 import os
 import tempfile
 import unittest
+from io import BytesIO
 from unittest.mock import Mock, patch
 
 import requests
+from PIL import Image
 from werkzeug.security import generate_password_hash
 
 from src.console_image import run_command
@@ -13,6 +15,10 @@ from src.scheduler import WeatherClockScheduler
 from src import web_config
 from src import hailo_status
 from src import features
+from src import ip_overlay
+from src.cpu_image import fan_style
+from src.image_generator import save_animation
+from src.push_client import GeekMagicClient
 from src.hailo_image import generate_hailo_image
 from camera_server import camera_server
 
@@ -210,6 +216,44 @@ class FeatureSwitchTests(unittest.TestCase):
         self.assertTrue(active["slideshow"]["enabled"])
         self.assertFalse(active["hailo"]["enabled"])
         self.assertTrue(config["hailo"]["enabled"])
+
+
+class IpOverlayTests(unittest.TestCase):
+    def test_ip_is_drawn_at_top_without_changing_original(self):
+        original = Image.new("RGB", (240, 240), (200, 0, 0))
+        with patch.object(ip_overlay, "local_ip", return_value="192.168.0.10"):
+            result = ip_overlay.draw_ip(original, "192.168.0.20")
+        self.assertNotEqual(result.getpixel((120, 2)), (200, 0, 0))
+        self.assertEqual(result.getpixel((120, 30)), (200, 0, 0))
+        self.assertEqual(original.getpixel((120, 2)), (200, 0, 0))
+
+    def test_image_is_unchanged_when_ip_is_unknown(self):
+        original = Image.new("RGB", (240, 240))
+        with patch.object(ip_overlay, "local_ip", return_value=None):
+            self.assertIs(ip_overlay.draw_ip(original, "x"), original)
+
+
+class FanDotTests(unittest.TestCase):
+    def test_faster_fan_blinks_faster(self):
+        speeds = [fan_style(rpm)[1] for rpm in (2000, 4000, 6000, 9000)]
+        self.assertEqual(speeds, sorted(speeds, reverse=True))
+        self.assertEqual(len({fan_style(rpm)[0] for rpm in (2000, 4000, 6000, 9000)}), 4)
+
+    def test_stopped_or_unknown_fan_does_not_blink(self):
+        self.assertIsNone(fan_style(0)[1])
+        self.assertIsNone(fan_style(None)[1])
+
+    def test_pushed_gif_keeps_animation(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "a.gif")
+            on = Image.new("RGB", (240, 240), (0, 0, 0))
+            off = on.copy()
+            on.putpixel((217, 22), (255, 0, 0))
+            save_animation([on, off], path, 300)
+            data = GeekMagicClient({"device_ip": "127.0.0.1"})._render(path)
+        with Image.open(BytesIO(data)) as result:
+            self.assertEqual(result.n_frames, 2)
+            self.assertEqual(result.info["duration"], 300)
 
 
 if __name__ == "__main__":
